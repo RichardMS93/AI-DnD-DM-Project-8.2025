@@ -1,0 +1,47 @@
+{
+  "name": "ai-dm-voice-openai",
+  "version": "1.0.0",
+  "description": "AI Dungeon Master Voice App",
+  "main": "electron-main.cjs",
+  "type": "module",
+  "scripts": {
+    "start": "electron .",
+    "server": "node server.mjs",
+    "make": "electron-builder -w"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "build": {
+    "appId": "com.yourname.aidmvoice",
+    "productName": "AI DM Voice",
+    "asar": false,
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "sign": false
+    },
+    "files": [
+      "electron-main.cjs",
+      "server.mjs",
+      "public/**/*",
+      "node_modules/**/*",
+      ".env",
+      "package.json"
+    ]
+  },
+  "devDependencies": {
+    "electron": "^31.0.0",
+    "electron-builder": "^24.13.3"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "openai": "^4.52.0",
+    "socket.io": "^4.8.1",
+    "ws": "^8.18.3"
+  }
+}

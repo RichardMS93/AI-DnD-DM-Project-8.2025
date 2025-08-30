@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>AI DM Voice</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    body { font-family: system-ui, Segoe UI, Arial, sans-serif; background: #0b0b0b; color: #eaeaea; margin: 20px; }
+    button { background:#1f1f1f; color:#eaeaea; border:1px solid #333; padding:8px 12px; border-radius:8px; cursor:pointer; }
+    button:hover { background:#272727; }
+    select, input, textarea { background:#111; color:#eee; border:1px solid #333; border-radius:8px; padding:6px 8px; }
+    .row { display:flex; gap:12px; align-items:center; margin:10px 0; flex-wrap: wrap; }
+    .card { border:1px solid #333; border-radius:12px; padding:10px; margin-top:16px; }
+  </style>
+</head>
+<body>
+
+  <!-- Controls -->
+  <div class="row">
+    <button id="toggle">Start Auto</button>
+    <span id="status">Stopped</span>
+  </div>
+
+  <!-- Voice picker -->
+  <div class="row">
+    <label for="voiceSel"><b>Voice:</b></label>
+    <select id="voiceSel"></select>
+  </div>
+
+  <!-- Transport controls -->
+  <div class="row">
+    <button id="playBtn">Play</button>
+    <button id="pauseBtn">Pause</button>
+    <button id="stopBtn">Stop</button>
+    <label style="margin-left:12px;">
+      <input type="checkbox" id="autoChk" checked>
+      Auto-speak queue
+    </label>
+  </div>
+
+  <!-- Last spoken line (subtitles preview) -->
+  <div style="margin-top:8px;">
+    <b>Last line:</b> <span id="last">—</span>
+  </div>
+
+  <!-- Hidden audio player that we control from JS -->
+  <audio id="player" preload="auto"></audio>
+
+<!-- Animaze Virtual Camera preview (with picker) -->
+<section class="card">
+  <div style="font-weight:bold;margin-bottom:6px;">Avatar Preview (Animaze Virtual Camera)</div>
+
+  <div class="row">
+    <label>Camera:</label>
+    <select id="camSel" style="min-width:240px"></select>
+    <button id="camRefresh">Refresh</button>
+  </div>
+
+  <video id="animazeVideo" autoplay playsinline style="width:100%;max-height:360px;background:#000;border-radius:8px;"></video>
+
+  <div class="row">
+    <button id="camOn">Start Preview</button>
+    <button id="camOff">Stop Preview</button>
+  </div>
+</section>
+
+
+  <!-- Animaze Controls (NEW with loading indicators) -->
+  <section class="card">
+    <div style="font-weight:bold;margin-bottom:6px;">Animaze Controls
+      <span id="animazeStatus" style="font-weight:normal; opacity:.8; margin-left:8px;">(checking…)</span>
+    </div>
+
+    <div class="row">
+      <button id="refreshAnimaze">Refresh Lists</button>
+    </div>
+
+    <div class="row">
+      <label>Avatar:</label>
+      <select id="avatarSel" disabled></select>
+      <button id="loadAvatarBtn" disabled>Load</button>
+      <span id="avatarStatus" style="opacity:.8;"></span>
+    </div>
+
+    <div class="row">
+      <label>Scene:</label>
+      <select id="sceneSel" disabled></select>
+      <button id="loadSceneBtn" disabled>Load</button>
+      <span id="sceneStatus" style="opacity:.8;"></span>
+    </div>
+
+    <div class="row">
+      <label>Emote:</label>
+      <select id="emoteSel" disabled></select>
+      <button id="emoteBtn" disabled>Trigger</button>
+      <span id="emoteStatus" style="opacity:.8;"></span>
+    </div>
+
+    <div class="row">
+      <button id="broadcastOn">Broadcast On</button>
+      <button id="broadcastOff">Broadcast Off</button>
+    </div>
+  </section>
+
+  <!-- Chat panel -->
+  <section class="card">
+    <div style="font-weight:bold;margin-bottom:6px;">AI DM Chat</div>
+    <div id="chatLog" style="height:220px;overflow:auto;background:#0d0d0d;border-radius:8px;padding:8px;"></div>
+    <div class="row" style="margin-top:8px;">
+      <input id="chatInput" placeholder="Type to the DM..." style="flex:1;">
+      <button id="chatSend">Send</button>
+      <button id="chatSpeak">Speak Reply</button>
+    </div>
+  </section>
+
+  <!-- Campaign Selector -->
+  <section class="card">
+    <div style="font-weight:bold;margin-bottom:6px;">Campaign Selector</div>
+
+    <div class="row">
+      <input id="campName" placeholder="Campaign name (e.g. Curse of Strahd)" style="min-width:260px;">
+      <button id="campSave">Save / Update</button>
+      <button id="campSelect">Select</button>
+      <button id="campDelete" title="Remove campaign">Delete</button>
+    </div>
+
+    <div class="row" style="align-items:flex-start">
+      <div style="flex:1;min-width:260px">
+        <div style="opacity:.8;margin-bottom:6px;">Paste one ChatGPT chat URL per line:</div>
+        <textarea id="campUrls" placeholder="https://chat.openai.com/c/abc123
+https://chat.openai.com/c/def456" style="width:100%;height:120px;"></textarea>
+      </div>
+      <div style="flex:1;min-width:220px">
+        <div><b>Campaigns</b> (<span id="campSelected">none</span> selected)</div>
+        <div id="campList" style="background:#0d0d0d;border-radius:8px;padding:8px;min-height:120px;"></div>
+      </div>
+    </div>
+  </section>
+
+<section class="card">
+  <div style="font-weight:bold;margin-bottom:6px;">Player Invite</div>
+  <div class="row">
+    <input id="inviteRoom" placeholder="Room (e.g. dragons-den)" style="min-width:200px;">
+    <input id="invitePin"  placeholder="PIN (optional)">
+    <input id="inviteName" placeholder="(optional) suggested player name">
+    <button id="inviteMake">Make Link</button>
+  </div>
+  <div class="row" style="align-items:flex-start">
+    <textarea id="inviteUrl" readonly style="flex:1;min-height:60px;"></textarea>
+    <button id="inviteCopy">Copy</button>
+  </div>
+  <div style="opacity:.8">Tip: set <code>PUBLIC_BASE_URL</code> on your hosted server (e.g. https://dm.yourdomain.com) so links use your domain.</div>
+</section>
+
+  <!-- Room Monitor (read-only) -->
+  <section class="card">
+    <div style="font-weight:bold;margin-bottom:6px;">Room Monitor</div>
+    <div class="row">
+      <input id="monRoom" placeholder="Room name (e.g. dragons-den)" style="min-width:220px;">
+      <button id="monJoin">Watch Room</button>
+    </div>
+    <div class="row">
+      <div style="flex:1;">
+        <div><b>Players</b></div>
+        <div id="monPlayers" style="background:#0d0d0d;border-radius:8px;padding:8px;min-height:44px;"></div>
+      </div>
+      <div style="flex:2;">
+        <div><b>Room Log</b></div>
+        <div id="monLog" style="height:220px;overflow:auto;background:#0d0d0d;border-radius:8px;padding:8px;"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Socket.IO client -->
+  <script src="/socket.io/socket.io.js"></script>
+
+  <script>
+    // ===== Refs =====
+    const player   = document.getElementById('player');
+    const statusEl = document.getElementById('status');
+    const lastEl   = document.getElementById('last');
+    const toggleBtn= document.getElementById('toggle');
+    const voiceSel = document.getElementById('voiceSel');
+
+    let running = false;
+    let pollTimer = null;
+    let busy = false;
+
+    // --- load voices ---
+    async function initVoices() {
+      try {
+        const res = await fetch('/voices');
+        const data = await res.json();
+        const saved = localStorage.getItem('ttsVoice');
+        const voices = Array.isArray(data.voices) ? data.voices : ['alloy'];
+
+        voiceSel.innerHTML = '';
+        for (const v of voices) {
+          const opt = document.createElement('option');
+          opt.value = v;
+          opt.textContent = v;
+          voiceSel.appendChild(opt);
+        }
+        voiceSel.value = saved && voices.includes(saved) ? saved : (data.default || voices[0]);
+        voiceSel.onchange = () => localStorage.setItem('ttsVoice', voiceSel.value);
+      } catch {
+        ['alloy','verse','lumen','sage'].forEach(v=>{
+          const opt=document.createElement('option'); opt.value=v; opt.textContent=v; voiceSel.appendChild(opt);
+        });
+        voiceSel.value = localStorage.getItem('ttsVoice') || 'alloy';
+        voiceSel.onchange = () => localStorage.setItem('ttsVoice', voiceSel.value);
+      }
+    }
+
+    // ===== TTS helper =====
+    async function speak(text) {
+      try {
+        const res = await fetch('/speak', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ text, voice: voiceSel.value || 'alloy' })
+        });
+        if (!res.ok) throw new Error('TTS failed');
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        player.src = url;
+        lastEl.textContent = text;
+        await player.play();
+        await new Promise(r => player.onended = r);
+      } catch (e) {
+        console.error(e);
+        statusEl.textContent = 'Error: TTS failed';
+      }
+    }
+
+    // ===== Transport controls =====
+    const playBtn  = document.getElementById('playBtn');
+    const pauseBtn = document.getElementById('pauseBtn');
+    const stopBtn  = document.getElementById('stopBtn');
+    const autoChk  = document.getElementById('autoChk');
+
+    playBtn.onclick  = () => player.play();
+    pauseBtn.onclick = () => player.pause();
+    stopBtn.onclick  = () => { player.pause(); player.currentTime = 0; };
+
+    // ===== Queue polling =====
+    async function poll() {
+      if (!running || !autoChk.checked || busy) return;
+      busy = true;
+      try {
+        const res = await fetch('/dequeue');
+        const { text } = await res.json();
+        if (text) {
+          statusEl.textContent = `Speaking (${voiceSel.value})...`;
+          await speak(text);
+          statusEl.textContent = 'Waiting...';
+        }
+      } catch (e) {
+        console.error(e);
+      } finally {
+        busy = false;
+      }
+    }
+
+    toggleBtn.onclick = () => {
+      running = !running;
+      toggleBtn.textContent = running ? 'Stop Auto' : 'Start Auto';
+      statusEl.textContent = running ? 'Waiting...' : 'Stopped';
+      if (running && !pollTimer) {
+        pollTimer = setInterval(poll, 1200);
+      } else if (!running && pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+      }
+    };
+
+    // ===== Chat panel =====
+    const chatLog   = document.getElementById('chatLog');
+    const chatInput = document.getElementById('chatInput');
+    const chatSend  = document.getElementById('chatSend');
+    const chatSpeak = document.getElementById('chatSpeak');
+
+    function addLine(role, text) {
+      const div = document.createElement('div');
+      div.style.margin = '6px 0';
+      div.innerHTML = `<span style="opacity:.7">${role}:</span> ${text.replace(/\n/g,'<br>')}`;
+      chatLog.appendChild(div);
+      chatLog.scrollTop = chatLog.scrollHeight;
+    }
+
+    async function sendChat() {
+      const user = chatInput.value.trim();
+      if (!user) return;
+      chatInput.value = '';
+      addLine('You', user);
+
+      const res = await fetch('/chat', {
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ user })
+      });
+      const data = await res.json();
+      const reply = data.text || '(no reply)';
+      addLine('DM', reply);
+      // Optionally auto-speak:
+      // await speak(reply);
+    }
+
+    chatSend.onclick = sendChat;
+    chatInput.addEventListener('keydown', e => { if (e.key === 'Enter') sendChat(); });
+
+    chatSpeak.onclick = async () => {
+      const items = chatLog.querySelectorAll('div');
+      for (let i = items.length - 1; i >= 0; i--) {
+        if (items[i].innerText.startsWith('DM:')) {
+          const text = items[i].innerText.replace(/^DM:\s*/, '');
+          await speak(text);
+          break;
+        }
+      }
+    };
+
+    // ===== Campaign Selector =====
+    const campName     = document.getElementById('campName');
+    const campUrls     = document.getElementById('campUrls');
+    const campSave     = document.getElementById('campSave');
+    const campSelect   = document.getElementById('campSelect');
+    const campDelete   = document.getElementById('campDelete');
+    const campListEl   = document.getElementById('campList');
+    const campSelected = document.getElementById('campSelected');
+
+    async function refreshCampaigns() {
+      try {
+        const res = await fetch('/campaigns', { cache: 'no-store' });
+        if (!res.ok) throw new Error('Failed to fetch campaigns');
+        const data = await res.json();
+
+        campListEl.innerHTML = '';
+        (data.campaigns || []).forEach(c => {
+          const row = document.createElement('div');
+          row.style.margin = '4px 0';
+          row.innerHTML = `<button data-name="${c.name}">Load</button> <b>${c.name}</b> — ${c.count} URL(s)`;
+          row.querySelector('button').onclick = async (e) => {
+            const name = e.target.getAttribute('data-name');
+            const found = (data.campaigns_full || []).find(x => x.name === name);
+            if (found && found.urls) {
+              campName.value = found.name;
+              campUrls.value = found.urls.join('\n');
+            } else {
+              campName.value = name;
+            }
+          };
+          campListEl.appendChild(row);
+        });
+
+        campSelected.textContent = data.selected || 'none';
+      } catch (err) {
+        console.error('refreshCampaigns error:', err);
+        campListEl.innerHTML = '<div style="opacity:.7">Failed to load campaigns.</div>';
+      }
+    }
+
+    campSave.onclick = async () => {
+      const name = campName.value.trim();
+      const urlsText = campUrls.value;
+      if (!name) return alert('Enter a campaign name');
+      const res = await fetch('/campaigns', {
+        method: 'POST',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ name, urlsText })
+      });
+      if (!res.ok) return alert('Save failed');
+      await refreshCampaigns();
+    };
+
+    campSelect.onclick = async () => {
+      const name = campName.value.trim();
+      if (!name) return alert('Enter a campaign name to select');
+      const res = await fetch('/campaigns/select', {
+        method: 'PUT',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ name })
+      });
+      if (!res.ok) return alert('Select failed');
+      await refreshCampaigns();
+    };
+
+    campDelete.onclick = async () => {
+      const name = campName.value.trim();
+      if (!name) return alert('Enter a campaign name to delete');
+      if (!confirm(`Delete campaign "${name}"?`)) return;
+      const res = await fetch('/campaigns/' + encodeURIComponent(name), { method:'DELETE' });
+      if (!res.ok) return alert('Delete failed');
+      campName.value = '';
+      campUrls.value = '';
+      await refreshCampaigns();
+    };
+
+    // ===== Room Monitor (read-only) =====
+    const monRoom    = document.getElementById('monRoom');
+    const monJoin    = document.getElementById('monJoin');
+    const monPlayers = document.getElementById('monPlayers');
+    const monLog     = document.getElementById('monLog');
+
+    let monitorSocket = null;
+
+    function monAddLog(role, text) {
+      const div = document.createElement('div');
+      div.innerHTML = `<span style="opacity:.7">${role}:</span> ${text.replace(/\n/g, '<br>')}`;
+      monLog.appendChild(div);
+      monLog.scrollTop = monLog.scrollHeight;
+    }
+
+    function monRenderPlayers(state) {
+      monPlayers.innerHTML = '';
+      (state.players || []).forEach(p => {
+        const d = document.createElement('div');
+        const ready = p.ready ? '<span style="color:#90ee90">Ready</span>' : '<span style="color:#ffb347">Not ready</span>';
+        d.innerHTML = `<b>${p.name}</b> — ${ready} ${p.action ? ' · <i>has action</i>' : ''}`;
+        monPlayers.appendChild(d);
+      });
+    }
+
+    monJoin.onclick = () => {
+      const room = monRoom.value.trim();
+      if (!room) { alert('Enter a room name'); return; }
+      localStorage.setItem('monitorRoom', room);
+
+      if (!monitorSocket) {
+        monitorSocket = io(); // same origin
+        monitorSocket.on('state', monRenderPlayers);
+        monitorSocket.on('msg', ({ role, text }) => monAddLog(role, text));
+      }
+      monitorSocket.emit('spectate', { room });
+      monAddLog('system', `Watching room "${room}"`);
+    };
+
+    const lastMonRoom = localStorage.getItem('monitorRoom');
+    if (lastMonRoom) monRoom.value = lastMonRoom;
+
+// ===== Animaze Virtual Camera preview (with picker) =====
+const animazeVideo = document.getElementById('animazeVideo');
+const camSel       = document.getElementById('camSel');
+const camRefresh   = document.getElementById('camRefresh');
+const camOn        = document.getElementById('camOn');
+const camOff       = document.getElementById('camOff');
+
+let animazeStream = null;
+
+// Ask for any camera once so device labels become visible
+async function ensureMediaPermission() {
+  try {
+    const tmp = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+    tmp.getTracks().forEach(t => t.stop());
+  } catch (e) {
+    console.warn('Camera permission failed:', e);
+  }
+}
+
+async function listCams() {
+  await ensureMediaPermission();
+  const devices = await navigator.mediaDevices.enumerateDevices();
+  const cams = devices.filter(d => d.kind === 'videoinput');
+
+  camSel.innerHTML = '';
+  // Sort so “Animaze” floats to top if found
+  cams.sort((a, b) => {
+    const A = (a.label || '').toLowerCase();
+    const B = (b.label || '').toLowerCase();
+    const aAnim = /animaze|virtual|vcam/.test(A);
+    const bAnim = /animaze|virtual|vcam/.test(B);
+    if (aAnim && !bAnim) return -1;
+    if (!aAnim && bAnim) return 1;
+    return A.localeCompare(B);
+  });
+
+  for (const d of cams) {
+    const opt = document.createElement('option');
+    opt.value = d.deviceId;
+    opt.textContent = d.label || '(camera)';
+    camSel.appendChild(opt);
+  }
+}
+
+async function startAnimazePreview() {
+  try {
+    // Try to pick Animaze if visible, else use current selection, else default
+    let deviceId = camSel.value;
+    if (!deviceId) {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const anim = devices.find(d => d.kind === 'videoinput' && /animaze|virtual|v?cam/i.test(d.label));
+      if (anim) deviceId = anim.deviceId;
+    }
+
+    const constraints = deviceId
+      ? { video: { deviceId: { exact: deviceId } }, audio: false }
+      : { video: true, audio: false };
+
+    stopAnimazePreview(); // stop any previous stream
+    animazeStream = await navigator.mediaDevices.getUserMedia(constraints);
+    animazeVideo.srcObject = animazeStream;
+  } catch (e) {
+    console.error('camera error:', e);
+    alert('Could not open the selected camera. If you mean to use Animaze Virtual Camera, make sure it is active in Animaze.');
+  }
+}
+function stopAnimazePreview() {
+  if (animazeStream) {
+    animazeStream.getTracks().forEach(t => t.stop());
+    animazeStream = null;
+    animazeVideo.srcObject = null;
+  }
+}
+
+camRefresh.onclick = listCams;
+camOn.onclick = startAnimazePreview;
+camOff.onclick = stopAnimazePreview;
+
+// Initial population
+listCams();
+
+
+    // ===== Animaze controls (with loading indicators + timeouts) =====
+    const refreshAnimaze = document.getElementById('refreshAnimaze');
+    const avatarSel      = document.getElementById('avatarSel');
+    const sceneSel       = document.getElementById('sceneSel');
+    const emoteSel       = document.getElementById('emoteSel');
+    const loadAvatarBtn  = document.getElementById('loadAvatarBtn');
+    const loadSceneBtn   = document.getElementById('loadSceneBtn');
+    const emoteBtn       = document.getElementById('emoteBtn');
+    const broadcastOn    = document.getElementById('broadcastOn');
+    const broadcastOff   = document.getElementById('broadcastOff');
+
+    const animazeStatus  = document.getElementById('animazeStatus');
+    const avatarStatus   = document.getElementById('avatarStatus');
+    const sceneStatus    = document.getElementById('sceneStatus');
+    const emoteStatus    = document.getElementById('emoteStatus');
+
+    function setBusy(selectEl, btnEl, statusEl, busyText = 'Loading…') {
+      if (statusEl) statusEl.textContent = busyText;
+      if (selectEl) { selectEl.disabled = true; selectEl.innerHTML = '<option>(loading…)</option>'; }
+      if (btnEl) btnEl.disabled = true;
+    }
+    function setReady(selectEl, btnEl, statusEl, items) {
+      if (statusEl) statusEl.textContent = `Ready (${items.length})`;
+      if (selectEl) selectEl.disabled = false;
+      if (btnEl) btnEl.disabled = items.length === 0;
+    }
+    function setError(selectEl, btnEl, statusEl, msg = 'Error') {
+      if (statusEl) statusEl.textContent = msg;
+      if (selectEl) { selectEl.disabled = true; selectEl.innerHTML = '<option>(none)</option>'; }
+      if (btnEl) btnEl.disabled = true;
+    }
+
+    // Helper: fetch with timeout
+    async function fetchJson(endpoint, timeoutMs = 8000) {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), timeoutMs);
+      try {
+        const res = await fetch(endpoint, { signal: ctrl.signal, cache: 'no-store' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return await res.json();
+      } finally {
+        clearTimeout(t);
+      }
+    }
+
+    // Optional live connection banner
+    async function pingAnimaze() {
+      try {
+        const data = await fetchJson('/animaze/ping', 2500); // ok if you didn't add this route
+        animazeStatus.textContent = data?.ok ? 'connected' : 'not responding';
+      } catch {
+        animazeStatus.textContent = 'not responding';
+      }
+    }
+
+    // Fill a list with loading states and errors
+    async function fillList(endpoint, selectEl, btnEl, statusEl) {
+      setBusy(selectEl, btnEl, statusEl);
+
+      try {
+        const data = await fetchJson(endpoint, 10000); // scenes can be slower
+        const items = data.avatars || data.scenes || data.emotes || [];
+        selectEl.innerHTML = '';
+
+        if (!items.length) {
+          const opt = document.createElement('option');
+          opt.textContent = '(none)';
+          selectEl.appendChild(opt);
+          setReady(selectEl, btnEl, statusEl, items);
+          return;
+        }
+
+        for (const s of items) {
+          const opt = document.createElement('option');
+          opt.value = s;
+          opt.textContent = s;
+          selectEl.appendChild(opt);
+        }
+        setReady(selectEl, btnEl, statusEl, items);
+      } catch (e) {
+        console.error('fillList', endpoint, e);
+        setError(selectEl, btnEl, statusEl, 'Error (timeout or API)');
+      }
+    }
+
+    async function refreshAnimazeLists() {
+      const oldText = refreshAnimaze.textContent;
+      refreshAnimaze.textContent = 'Refreshing…';
+      refreshAnimaze.disabled = true;
+
+      // refresh connection banner in parallel
+      pingAnimaze();
+
+      // load lists
+      await fillList('/animaze/avatars', avatarSel, loadAvatarBtn, avatarStatus);
+      await fillList('/animaze/scenes',  sceneSel,  loadSceneBtn,  sceneStatus);
+      await fillList('/animaze/emotes',  emoteSel,  emoteBtn,      emoteStatus);
+
+      refreshAnimaze.disabled = false;
+      refreshAnimaze.textContent = oldText;
+    }
+
+    refreshAnimaze.onclick = refreshAnimazeLists;
+    window.addEventListener('load', refreshAnimazeLists);
+
+    // Actions
+    loadAvatarBtn.onclick = async () => {
+      const name = avatarSel.value;
+      setBusy(null, loadAvatarBtn, avatarStatus, 'Loading avatar…');
+      await fetch('/animaze/loadAvatar', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ name })
+      }).catch(()=>{});
+      setReady(avatarSel, loadAvatarBtn, avatarStatus, avatarSel.options.length ? Array.from(avatarSel.options) : []);
+    };
+
+    loadSceneBtn.onclick = async () => {
+      const name = sceneSel.value;
+      setBusy(null, loadSceneBtn, sceneStatus, 'Loading scene…');
+      await fetch('/animaze/loadScene', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ name })
+      }).catch(()=>{});
+      setReady(sceneSel, loadSceneBtn, sceneStatus, sceneSel.options.length ? Array.from(sceneSel.options) : []);
+    };
+
+    emoteBtn.onclick = async () => {
+      const itemName = emoteSel.value;
+      setBusy(null, emoteBtn, emoteStatus, 'Triggering…');
+      await fetch('/animaze/emote', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ itemName })
+      }).catch(()=>{});
+      setReady(emoteSel, emoteBtn, emoteStatus, emoteSel.options.length ? Array.from(emoteSel.options) : []);
+    };
+
+    broadcastOn.onclick = () => fetch('/animaze/broadcast', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ toggle: true })
+    }).then(()=>pingAnimaze());
+
+    broadcastOff.onclick = () => fetch('/animaze/broadcast', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ toggle: false })
+    }).then(()=>pingAnimaze());
+
+    // Optional: refresh the connection banner every ~10s
+    setInterval(pingAnimaze, 10000);
+
+// ===== Player Invite Link =====
+const inviteRoom = document.getElementById('inviteRoom');
+const invitePin  = document.getElementById('invitePin');
+const inviteName = document.getElementById('inviteName');
+const inviteMake = document.getElementById('inviteMake');
+const inviteUrl  = document.getElementById('inviteUrl');
+const inviteCopy = document.getElementById('inviteCopy');
+
+async function fetchPublicBase() {
+  try {
+    const r = await fetch('/ping'); // trivial request to same origin; not used
+  } catch {}
+  // If you set PUBLIC_BASE_URL on the server, expose it via a tiny endpoint
+  // but to keep it simple, we’ll default to current origin:
+  return (window.PUBLIC_BASE_URL || location.origin);
+}
+
+// OPTIONAL: if you’d like to serve PUBLIC_BASE_URL, add a tiny route in server.mjs:
+// app.get('/public-base', (_req,res)=> res.json({ base: process.env.PUBLIC_BASE_URL || '' }));
+
+inviteMake.onclick = async () => {
+  const base = /* If you added /public-base: await fetch('/public-base').then(r=>r.json()).then(d=>d.base||location.origin) || */ 
+               await fetchPublicBase();
+
+  const room = (inviteRoom.value || '').trim();
+  const pin  = (invitePin.value  || '').trim();
+  const name = (inviteName.value || '').trim();
+
+  if (!room) return alert('Enter a room name');
+
+  const u = new URL(base + '/player.html');
+  u.searchParams.set('room', room);
+  if (pin)  u.searchParams.set('pin', pin);
+  if (name) u.searchParams.set('name', name);
+  // Autostart join when both room and name are present
+  if (name) u.searchParams.set('autostart', '1');
+
+  inviteUrl.value = u.toString();
+};
+
+inviteCopy.onclick = async () => {
+  if (!inviteUrl.value) return;
+  try {
+    await navigator.clipboard.writeText(inviteUrl.value);
+    inviteCopy.textContent = 'Copied!';
+    setTimeout(()=>inviteCopy.textContent = 'Copy', 1000);
+  } catch {
+    inviteUrl.select();
+    document.execCommand('copy');
+  }
+};
+
+
+    // ===== Init on load =====
+    initVoices();
+    refreshCampaigns();
+  </script>
+</body>
+</html>

@@ -1,0 +1,31 @@
+# Node
+node_modules/
+npm-debug.log*
+yarn-error.log
+.pnpm-store/
+
+# Locks (optional—keep if you want reproducible builds)
+# package-lock.json
+# yarn.lock
+# pnpm-lock.yaml
+
+# Env/keys
+.env
+*.env
+document.env
+
+# Builds & coverage
+dist/
+build/
+out/
+coverage/
+
+# OS/Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# App-specific
+campaigns.json
+public/*.mp3

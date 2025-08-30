@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Join AI DM Room</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body { font-family: system-ui, Segoe UI, Arial, sans-serif; background:#0b0b0b; color:#eee; margin:20px; }
+    .card { border:1px solid #333; border-radius:12px; padding:12px; margin:14px 0; }
+    input, textarea, button { background:#111; color:#eee; border:1px solid #333; border-radius:8px; padding:8px; }
+    button { cursor:pointer; }
+    .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+    #log { background:#0d0d0d; border-radius:8px; padding:8px; height:240px; overflow:auto; }
+  </style>
+</head>
+<body>
+  <h2>Join AI DM Room</h2>
+
+  <section class="card">
+    <div class="row">
+      <input id="room"  placeholder="Room (e.g. dragons-den)">
+      <input id="name"  placeholder="Your player name">
+      <input id="pin"   placeholder="(optional) room PIN">
+      <button id="join">Join</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="row">
+      <textarea id="action" placeholder="Describe your action…" style="flex:1;min-width:260px;height:84px;"></textarea>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <button id="update">Update Action</button>
+        <button id="ready">Ready</button>
+        <button id="unready">Unready</button>
+        <button id="say">Say (freeform)</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div><b>Players</b></div>
+    <div id="players" style="min-height:40px;"></div>
+  </section>
+
+  <section class="card">
+    <div><b>Room Log</b></div>
+    <div id="log"></div>
+  </section>
+
+  <!-- Socket.IO client -->
+  <script src="/socket.io/socket.io.js"></script>
+
+  <!-- Player page logic -->
+  <script>
+    const roomEl   = document.getElementById('room');
+    const nameEl   = document.getElementById('name');
+    const pinEl    = document.getElementById('pin');
+    const joinBtn  = document.getElementById('join');
+
+    const actionEl   = document.getElementById('action');
+    const updateBtn  = document.getElementById('update');
+    const readyBtn   = document.getElementById('ready');
+    const unreadyBtn = document.getElementById('unready');
+    const sayBtn     = document.getElementById('say');
+
+    const playersEl = document.getElementById('players');
+    const logEl     = document.getElementById('log');
+
+    let socket = null;
+    let joined = false;
+
+    function addLog(role, text) {
+      const div = document.createElement('div');
+      div.innerHTML = `<span style="opacity:.7">${role}:</span> ${String(text||'').replace(/\n/g,'<br>')}`;
+      logEl.appendChild(div);
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    function renderPlayers(state) {
+      playersEl.innerHTML = '';
+      (state?.players || []).forEach(p => {
+        const d = document.createElement('div');
+        d.innerHTML = `<b>${p.name}</b> — ${p.ready ? '<span style="color:#90ee90">Ready</span>' : '<span style="color:#ffb347">Not ready</span>'} ${p.action ? ' · <i>has action</i>' : ''}`;
+        playersEl.appendChild(d);
+      });
+    }
+
+    function doJoin() {
+      const room = roomEl.value.trim();
+      const name = nameEl.value.trim();
+      const pin  = pinEl.value.trim();
+      if (!room || !name) { alert('Enter room and name'); return; }
+
+      if (!socket) {
+        socket = io(); // same origin
+        socket.on('state', renderPlayers);
+        socket.on('msg', ({ role, text }) => addLog(role, text));
+      }
+      socket.emit('join', { room, name, pin });
+      addLog('system', `Joined room "${room}" as ${name}`);
+      joined = true;
+      localStorage.setItem('player_room', room);
+      localStorage.setItem('player_name', name);
+    }
+
+    joinBtn.onclick     = doJoin;
+    updateBtn.onclick   = () => { if (joined) socket.emit('action', actionEl.value); };
+    readyBtn.onclick    = () => { if (joined) socket.emit('ready'); };
+    unreadyBtn.onclick  = () => { if (joined) socket.emit('unready'); };
+    sayBtn.onclick      = () => { if (joined) socket.emit('say', actionEl.value); };
+
+    // Prefill from URL params (supports ?room=...&name=...&pin=...&autostart=1)
+    const params = new URLSearchParams(location.search);
+    const r = params.get('room') || localStorage.getItem('player_room') || '';
+    const n = params.get('name') || localStorage.getItem('player_name') || '';
+    const p = params.get('pin')  || '';
+    const autostart = params.get('autostart') === '1';
+
+    if (r) roomEl.value = r;
+    if (n) nameEl.value = n;
+    if (p) pinEl.value  = p;
+
+    if (autostart && r && n) {
+      setTimeout(doJoin, 50); // let the page render first
+    }
+  </script>
+</body>
+</html>
